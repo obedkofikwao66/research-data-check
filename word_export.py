@@ -150,13 +150,22 @@ def image_xml(number, rid, png, caption):
     )
 
 
+def flatten(blocks):
+    for block in blocks:
+        if block[0] == "group":
+            yield ("h2", block[1])
+            yield from flatten(block[2])
+        else:
+            yield block
+
+
 def build_docx(title, topic, blocks):
     images = []
     body = [paragraph(title, style="Title")]
     if topic:
         body.append(paragraph(f"Research topic: {topic}", bold=True))
     body.append(paragraph(f"Prepared on {date.today().strftime('%d %B %Y')} with Research Data Check.", italic=True))
-    for block in blocks:
+    for block in flatten(blocks):
         kind = block[0]
         if kind == "h1":
             body.append(paragraph(block[1], style="Heading1"))
@@ -164,8 +173,12 @@ def build_docx(title, topic, blocks):
             body.append(paragraph(block[1], style="Heading2"))
         elif kind == "h3":
             body.append(paragraph(block[1], style="Heading3"))
-        elif kind == "text":
+        elif kind in ("text", "finding"):
             body.append(paragraph(block[1]))
+        elif kind == "bullet":
+            body.append(paragraph("\u2022 " + block[1]))
+        elif kind == "warning":
+            body.append(paragraph("Caution: " + block[1], italic=True))
         elif kind == "note":
             body.append(paragraph(block[1], italic=True))
         elif kind == "caption":
