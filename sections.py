@@ -77,7 +77,7 @@ def overview_blocks(rows, columns_used, decisions, open_count, log):
     return blocks
 
 
-def number_blocks(clean, number_columns, group_settings):
+def number_blocks(clean, number_columns, group_settings, plain=True):
     if not number_columns:
         return []
     numbers = clean[number_columns]
@@ -103,7 +103,7 @@ def number_blocks(clean, number_columns, group_settings):
         ("table", "Number columns at a glance: answers, average, middle value, spread, smallest and largest", shown),
     ]
     for column in number_columns:
-        inner = [("finding", describe_number(column, len(clean), summary.loc[column]))]
+        inner = [("finding", describe_number(column, len(clean), summary.loc[column], plain=plain))]
         values = clean[column].dropna()
         if len(values) > 0:
             width, start = group_settings.get(column, (auto_width(values), None))
@@ -120,13 +120,17 @@ def number_blocks(clean, number_columns, group_settings):
                 dist = pd.DataFrame({"respondents": counts, "% of respondents": percent})
                 dist.index.name = "group"
                 inner.append(("table", f"How many respondents fall in each {column} group", dist))
-                inner.append(("image", f"Chart: respondents in each {column} group", bar_png(list(counts.index), list(counts.values), f"Respondents in each {column} group")))
-                inner.append(("finding", describe_distribution(column, counts)))
+                inner.append((
+                    "image",
+                    f"Chart: respondents in each {column} group",
+                    bar_png(list(counts.index), list(counts.values), f"Respondents in each {column} group"),
+                ))
+                inner.append(("finding", describe_distribution(column, counts, plain=plain)))
         blocks.append(("group", f"{column}: groups, chart and what it means", inner))
     return blocks
 
 
-def category_blocks(clean, category_columns):
+def category_blocks(clean, category_columns, plain=True):
     blocks = []
     for column in category_columns:
         counts = clean[column].value_counts()
@@ -149,7 +153,7 @@ def category_blocks(clean, category_columns):
         else:
             png = bar_png(labels, values, f"Answers for {column}")
         inner.append(("image", f"Chart: answers for {column}", png))
-        inner.append(("finding", describe_categories(column, counts, answered)))
+        inner.append(("finding", describe_categories(column, counts, answered, plain=plain)))
         blocks.append(("group", f"{column}: answers, chart and what it means", inner))
     if blocks:
         blocks.insert(0, ("h1", "Category columns"))
@@ -171,7 +175,7 @@ def prepare_comparison(clean, first, split, number_columns, group_settings):
     return data, None
 
 
-def comparison_blocks(clean, data, first, split, number_columns):
+def comparison_blocks(clean, data, first, split, number_columns, plain=True):
     table = pd.crosstab(data["a"], data["b"])
     if isinstance(data["a"].dtype, pd.CategoricalDtype):
         table = table.reindex(list(data["a"].cat.categories), fill_value=0)
@@ -187,11 +191,15 @@ def comparison_blocks(clean, data, first, split, number_columns):
         ("h1", f"Comparison: {first} by {split}"),
         ("table", f"Number of respondents in each {first} group, by {split}", table),
         ("table", f"Share of each {first} group by {split} (each row adds up to 100 percent)", percent),
-        ("finding", describe_cross(first, split, table)),
+        ("finding", describe_cross(first, split, table, plain=plain)),
     ]
     if first in number_columns and len(table.columns) == 2:
-        blocks.append(("image", f"Chart: {first} by {split} (population pyramid)", pyramid_png(table, f"Pyramid of {first} by {split}")))
-        blocks.append(("finding", describe_pyramid(first, table)))
+        blocks.append((
+            "image",
+            f"Chart: {first} by {split} (population pyramid)",
+            pyramid_png(table, f"Pyramid of {first} by {split}"),
+        ))
+        blocks.append(("finding", describe_pyramid(first, table, plain=plain)))
     else:
         blocks.append(("image", f"Chart: {first} by {split}", grouped_bar_png(table, f"{first} by {split}")))
     if first in number_columns:
@@ -204,23 +212,41 @@ def comparison_blocks(clean, data, first, split, number_columns):
         stats = clean.loc[data.index].groupby(grouping, observed=True)[outcome].agg(["count", "mean", "median", "std"]).round(2)
         stats.index = stats.index.astype(str)
         stats.index.name = grouping_name
-        shown = stats.rename(columns={"count": "respondents", "mean": "average", "median": "middle value", "std": "spread (std dev)"})
+        shown = stats.rename(columns={
+            "count": "respondents",
+            "mean": "average",
+            "median": "middle value",
+            "std": "spread (std dev)",
+        })
         blocks.append(("table", f"Average {outcome} in each {grouping_name} group", shown))
-        blocks.append(("finding", describe_group_stats(outcome, grouping_name, stats)))
+        blocks.append(("finding", describe_group_stats(outcome, grouping_name, stats, plain=plain)))
     result = run_test(clean, data, first, split, number_columns)
-    blocks.append(("h2", "Statistical test"))
+    blocks.append(("h2", "Statistical test" if not plain else "Pattern check"))
     if result is None:
         blocks.append(("text", "There is not enough data or variation in these groups to run a test."))
     else:
-        blocks.append(("note", result["text"]))
-        blocks.append(("finding", describe_test(result)))
+        if not plain:
+            blocks.append(("note", result["text"]))
+        blocks.append(("finding", describe_test(result, plain=plain)))
         for note in result["notes"]:
             blocks.append(("warning", note))
-        blocks.append(("note", "The p-value is the chance of seeing a pattern at least this strong if there were no real difference. Below 0.05 is the usual cut-off for significance. A significant result shows a pattern in this sample. It does not show that one column causes the other."))
+        if plain:
+            blocks.append((
+                "note",
+                "This check looks at whether a pattern in your sample is likely beyond chance. "
+                "A pattern in a sample does not show that one column causes another.",
+            ))
+        else:
+            blocks.append((
+                "note",
+                "The p-value is the chance of seeing a pattern at least this strong if there were no real difference. "
+                "Below 0.05 is the usual cut-off for significance. A significant result shows a pattern in this sample. "
+                "It does not show that one column causes the other.",
+            ))
     return blocks, result
 
 
-def key_finding_lines(clean, number_columns, category_columns, decisions, open_count, result):
+def key_finding_lines(clean, number_columns, category_columns, decisions, open_count, result, plain=True):
     lines = []
     text = f"The file has {len(clean)} respondents."
     if decisions or open_count:
@@ -230,14 +256,20 @@ def key_finding_lines(clean, number_columns, category_columns, decisions, open_c
     for column in number_columns[:4]:
         values = clean[column].dropna()
         if len(values):
-            lines.append(f"{column}: the average is {num(values.mean())}, with answers from {num(values.min())} to {num(values.max())} ({len(values)} answered).")
+            lines.append(
+                f"{column}: the average is {num(values.mean())}, "
+                f"with answers from {num(values.min())} to {num(values.max())} ({len(values)} answered)."
+            )
     for column in category_columns[:4]:
         counts = clean[column].value_counts()
         answered = int(clean[column].count())
         if len(counts) == 0 or answered == 0:
             continue
         if len(counts) == 2:
-            lines.append(f"{column}: {counts.index[0]} {pct(counts.iloc[0], answered)} percent and {counts.index[1]} {pct(counts.iloc[1], answered)} percent.")
+            lines.append(
+                f"{column}: {counts.index[0]} {pct(counts.iloc[0], answered)} percent "
+                f"and {counts.index[1]} {pct(counts.iloc[1], answered)} percent."
+            )
         else:
             lines.append(f"{column}: the most common answer is {counts.index[0]} ({pct(counts.iloc[0], answered)} percent).")
     extra = max(len(number_columns) - 4, 0) + max(len(category_columns) - 4, 0)
@@ -246,14 +278,26 @@ def key_finding_lines(clean, number_columns, category_columns, decisions, open_c
     if result:
         first, split = result["first"], result["split"]
         kind = result["kind"]
-        what = {
-            "ttest": "the difference between the groups",
-            "anova": "the difference between the groups",
-            "correlation": "the relationship",
-            "chisquare": "the association",
-        }[kind]
-        verdict = "is statistically significant" if result["p"] < 0.05 else "is not statistically significant"
-        lines.append(f"Comparison of {first} by {split}: {what} {verdict} ({show_p(result['p'])}).")
+        if plain:
+            what = {
+                "ttest": "the average difference between the groups",
+                "anova": "the average difference across the groups",
+                "correlation": "the link between the two columns",
+                "chisquare": "the link between the two columns",
+            }[kind]
+            if result["p"] < 0.05:
+                lines.append(f"Comparison of {first} by {split}: {what} is probably real in this sample, not just chance.")
+            else:
+                lines.append(f"Comparison of {first} by {split}: no clear difference or link is shown in this sample.")
+        else:
+            what = {
+                "ttest": "the difference between the groups",
+                "anova": "the difference between the groups",
+                "correlation": "the relationship",
+                "chisquare": "the association",
+            }[kind]
+            verdict = "is statistically significant" if result["p"] < 0.05 else "is not statistically significant"
+            lines.append(f"Comparison of {first} by {split}: {what} {verdict} ({show_p(result['p'])}).")
     return lines
 
 

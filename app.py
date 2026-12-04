@@ -83,6 +83,12 @@ else:
     decisions = st.session_state.decisions
     numeric_dtype = df.select_dtypes("number").columns.tolist()
 
+    plain_mode = st.toggle(
+        "Use plain language (off for technical statistics wording)",
+        value=True,
+        key="plain_mode",
+    )
+
     tab_check, tab_summary, tab_compare, tab_report = st.tabs(
         ["1. Check data", "2. Summary", "3. Compare", "4. Report"]
     )
@@ -187,15 +193,17 @@ else:
             if problem:
                 st.warning(problem)
             else:
-                comparison, result = comparison_blocks(clean, data, first, split, number_columns)
+                comparison, result = comparison_blocks(clean, data, first, split, number_columns, plain=plain_mode)
                 render(comparison)
 
-    key_lines = key_finding_lines(clean, number_columns, category_columns, decisions, len(open_problems), result)
+    key_lines = key_finding_lines(
+        clean, number_columns, category_columns, decisions, len(open_problems), result, plain=plain_mode
+    )
     all_sections = {
         "Key findings": [("h1", "Key findings")] + [("bullet", line) for line in key_lines],
         "Data and cleaning": overview_blocks(len(clean), len(number_columns) + len(category_columns), decisions, len(open_problems), log),
-        "Number columns": number_blocks(clean, number_columns, group_settings),
-        "Category columns": category_blocks(clean, category_columns),
+        "Number columns": number_blocks(clean, number_columns, group_settings, plain=plain_mode),
+        "Category columns": category_blocks(clean, category_columns, plain=plain_mode),
         "Comparison": comparison,
     }
     section_names = list(all_sections.keys())
@@ -221,9 +229,15 @@ else:
             if name in include and all_sections[name]:
                 chosen += all_sections[name]
         text_version = collect_text(chosen)
+        reading_note = (
+            "The findings are written from the numbers in the tables. Groups with fewer than 30 answers give uncertain results. "
+            "A pattern in a sample does not show that one column causes another. Every change made to the data is listed in the cleaning log."
+            if plain_mode
+            else "The findings are written from the numbers in the tables. A p-value below 0.05 is the usual cut-off for statistical significance, and the effect size shows how large a pattern is. Groups with fewer than 30 answers give uncertain results. A pattern in a sample does not show that one column causes another. Every change made to the data is listed in the cleaning log."
+        )
         chosen_with_note = chosen + [
             ("h1", "How to read this report"),
-            ("text", "The findings are written from the numbers in the tables. A p-value below 0.05 is the usual cut-off for statistical significance, and the effect size shows how large a pattern is. Groups with fewer than 30 answers give uncertain results. A pattern in a sample does not show that one column causes another. Every change made to the data is listed in the cleaning log."),
+            ("text", reading_note),
         ]
         st.download_button(
             "Download Word report",

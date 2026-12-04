@@ -1,0 +1,21 @@
+student_id,age,gender,study_hours,exam_score,satisfaction
+S001,21,Female,12,74,Satisfied
+S002,22,Male,15,81,Very Satisfied
+S003,150,Female,10,68,Neutral
+S004,,Male,8,55,Dissatisfied
+S005,20,Female,14,79,Satisfied
+S006,23,Male,6,49,Dissatisfied
+S007,19,Female,18,88,Very Satisfied
+S008,24,Male,9,62,Neutral
+S009,21,Non-binary,11,73,Satisfied
+S010,22,Female,,77,Satisfied
+S011,25,Male,5,112,Dissatisfied
+S012,20,Female,16,84,Very Satisfied
+S013,23,Male,7,58,Neutral
+S014,21,Female,13,76,Satisfied
+S015,22,Male,4,44,Very Dissatisfied
+S016,20,Female,15,82,Satisfied
+S017,24,Male,10,66,Neutral
+S018,22,Female,11,75,Satisfied
+S019,23,Male,8,61,Dissatisfied
+S020,21,Female,14,80,Very Satisfied
